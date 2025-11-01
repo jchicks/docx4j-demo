@@ -37,7 +37,11 @@ public class DocxContentControlService {
   @Value("classpath:templates/PWS_Editable_Form_Blank_No_Overall_Doc_Cntrl3.docx")
   private Resource templateResource;
 
+  public void retrieveTemplate() {
+    var controls = listAllContentControls();
 
+    log.info("processed controls");
+  }
 
   public List<SdtInfo> listAllContentControls() {
     try (InputStream in = templateResource.getInputStream()) {
