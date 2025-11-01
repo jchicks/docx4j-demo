@@ -4,6 +4,7 @@ import com.afs.docwizard.word.doc4xjdemo.dto.SdtInfo;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.docx4j.wml.*;
 import org.springframework.beans.factory.annotation.Value;
 import jakarta.xml.bind.JAXBElement;
 import org.docx4j.TraversalUtil;
@@ -12,15 +13,12 @@ import org.docx4j.finders.SdtFinder;
 import org.docx4j.openpackaging.packages.WordprocessingMLPackage;
 import org.docx4j.openpackaging.parts.Part;
 import org.docx4j.openpackaging.parts.WordprocessingML.MainDocumentPart;
-import org.docx4j.wml.ContentAccessor;
-import org.docx4j.wml.SdtElement;
-import org.docx4j.wml.SdtPr;
-import org.docx4j.wml.Text;
-import org.docx4j.wml.R;
 
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +34,7 @@ public class DocxContentControlService {
   @Value("classpath:templates/PWS_Editable_Form_Blank_No_Overall_Doc_Cntrl3.docx")
   private Resource templateResource;
 
-  public void retrieveTemplate() {
+  public FileSystemResource retrieveTemplate() {
     try (InputStream in = templateResource.getInputStream()) {
       var pkg = WordprocessingMLPackage.load(in);
       var controls = listAllContentControls(pkg);
@@ -44,13 +42,19 @@ public class DocxContentControlService {
       updateTextForContentControl(controls, pkg);
 
       log.info("processed controls successfully.");
+
+      File tempFile = File.createTempFile("updated-template", ".docx");
+      tempFile.deleteOnExit(); // Schedule this file to be deleted when the JVM exits
+      pkg.save(tempFile);
+
+      log.info("processed controls");
+
+      return new FileSystemResource(tempFile);
     }
     catch (Exception e) {
       log.error("Failed to read content controls from {}", templateResource, e);
       throw new IllegalStateException("Could not parse DOCX content controls", e);
     }
-
-    log.info("processed controls");
   }
 
   public List<SdtInfo> listAllContentControls(WordprocessingMLPackage pkg) {
@@ -83,41 +87,74 @@ public class DocxContentControlService {
   /* ---------- helpers ---------- */
 
   public void updateTextForContentControl(List<SdtInfo> sdtInfoList, WordprocessingMLPackage wordPackage) throws Exception {
-    // Iterate through the list to find the target SdtInfo
+    // Find the target SdtInfo based on alias or another criterion
     SdtInfo targetInfo = sdtInfoList
       .stream()
-      .filter(info -> "FBI Mission".equals(info.alias())) // Match by alias or any other criteria
+      .filter(info -> "FBI Mission".equals(info.alias()))
       .findFirst()
       .orElseThrow(() -> new RuntimeException("Target content control not found"));
 
-    // Use the ID as a unique identifier to find the relevant SdtElement in the document
+    // Retrieve all SdtElements in the document
     List<Object> allContents = wordPackage.getMainDocumentPart().getContent();
-    List<SdtElement> sdtElements = DocxContentControlService.findSdts(allContents); // A helper you may already have
+    List<SdtElement> sdtElements = DocxContentControlService.findSdts(allContents); // Use helper method to find content controls
 
-    for (SdtElement sdt : sdtElements) {
-      if (sdt.getSdtPr() != null && "FBI Mission".equals(readTag(sdt.getSdtPr()))) {
-        // Found our target element, update its text
-        List<Object> content = sdt.getSdtContent().getContent();
-        for (Object obj : content) {
-          if (obj instanceof R) { // R = Run, contains Text
-            R run = (R) obj;
-            for (Object runContent : run.getContent()) {
-              if (runContent instanceof Text) {
-                Text text = (Text) runContent;
-                text.setValue("Foo Bar");
-              }
-            }
-          }
-        }
-        break;
-      }
-    }
+    var sdt = sdtElements.get(3);
+    var sdtContentList = sdt.getSdtContent();
+    var content = sdtContentList.getContent();
+    var para = content.get(0);
+    var runContent = ((P)para).getContent();
 
-    log.info("finished updateTextForContentControl");
+    var run = ((R)runContent.get(0)).getContent();
 
-    // Save the package (persist the changes to the .docx file)
+    JAXBElement<?> jaxbElement = (JAXBElement<?>) run.get(0);
+
+    Text text = (Text) jaxbElement.getValue();
+    text.setValue("Updated Text");
+
+//    for (SdtElement sdt : sdtElements) {
+//      if (sdt.getSdtPr() != null && "FBI Mission".equals(readTag(sdt.getSdtPr()))) {
+//        // Found the target SdtElement
+//        System.out.println("Found target SdtElement with alias: " + readTag(sdt.getSdtPr()));
+//
+//        // Perform depth-first traversal to locate and update the Text node
+//        depthFirstTraversalAndUpdate(sdt.getSdtContent().getContent(), "Foo Bar");
+//
+//        break;
+//      }
+//    }
+
+    // Save the Word document with updates
 //    wordPackage.save(new java.io.File("updatedOutput.docx"));
+
   }
+
+  private void depthFirstTraversalAndUpdate(Object obj, String newText) {
+    if (obj instanceof List) {
+      // If it's a list, recursively traverse the list elements
+      List<?> contentList = (List<?>) obj;
+      for (Object content : contentList) {
+        depthFirstTraversalAndUpdate(content, newText);
+      }
+    } else if (obj instanceof P) {  // If the object is a Paragraph
+      P paragraph = (P) obj;
+      depthFirstTraversalAndUpdate(paragraph.getContent(), newText);
+    } else if (obj instanceof R) {  // If the object is a Run
+      R run = (R) obj;
+      depthFirstTraversalAndUpdate(run.getContent(), newText);
+    } else if (obj instanceof Text) {  // If the object is a Text node
+      Text text = (Text) obj;
+
+      // Debug: Check the current text
+      log.info("Original Text: {}", text.getValue());
+
+      // Update the text value
+      text.setValue(newText);
+
+      // Debug: Confirm the change
+      log.info("Updated Text: {}", text.getValue());
+    }
+  }
+
 
 
   private static List<SdtElement> findSdts(List<Object> contentTree) {

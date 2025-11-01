@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,18 +27,19 @@ public class DemoController {
   })
   @GetMapping("/sample-file")
   public ResponseEntity<Resource> getFile() {
-    // Adjust the file path to point to the file you wish to return
-//    Resource file = resourceLoader.getResource("classpath:static/sample.txt");
+    try {
+      // Retrieve the updated Word document as a Resource
+      var file = docxContentControlService.retrieveTemplate();
 
-//    if (file.exists()) {
-//      return ResponseEntity.ok(file);
-//    } else {
-//      return ResponseEntity.notFound().build();
-//    }
+      // Set the correct headers for a Microsoft Word file
+      return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=updated-template.docx")
+        .header(HttpHeaders.CONTENT_TYPE, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        .body(file);
 
-    docxContentControlService.retrieveTemplate();
-
-
-    return ResponseEntity.notFound().build();
+    } catch (Exception e) {
+      // Return 500 in case of exceptions
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+    }
   }
 }
