@@ -109,22 +109,13 @@ public class DocxContentControlService {
     JAXBElement<?> jaxbElement = (JAXBElement<?>) run.get(0);
 
     Text text = (Text) jaxbElement.getValue();
-    text.setValue("Updated Text");
-
-//    for (SdtElement sdt : sdtElements) {
-//      if (sdt.getSdtPr() != null && "FBI Mission".equals(readTag(sdt.getSdtPr()))) {
-//        // Found the target SdtElement
-//        System.out.println("Found target SdtElement with alias: " + readTag(sdt.getSdtPr()));
-//
-//        // Perform depth-first traversal to locate and update the Text node
-//        depthFirstTraversalAndUpdate(sdt.getSdtContent().getContent(), "Foo Bar");
-//
-//        break;
-//      }
-//    }
-
-    // Save the Word document with updates
-//    wordPackage.save(new java.io.File("updatedOutput.docx"));
+    text.setValue(
+      """
+        Updated Text
+         
+        More Text
+        """
+    );
 
   }
 
