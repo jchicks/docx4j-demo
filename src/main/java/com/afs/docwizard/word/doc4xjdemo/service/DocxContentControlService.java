@@ -16,9 +16,8 @@ import org.docx4j.wml.ContentAccessor;
 import org.docx4j.wml.SdtElement;
 import org.docx4j.wml.SdtPr;
 import org.docx4j.wml.Text;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.docx4j.wml.R;
+
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
@@ -38,47 +37,88 @@ public class DocxContentControlService {
   private Resource templateResource;
 
   public void retrieveTemplate() {
-    var controls = listAllContentControls();
+    try (InputStream in = templateResource.getInputStream()) {
+      var pkg = WordprocessingMLPackage.load(in);
+      var controls = listAllContentControls(pkg);
+
+      updateTextForContentControl(controls, pkg);
+
+      log.info("processed controls successfully.");
+    }
+    catch (Exception e) {
+      log.error("Failed to read content controls from {}", templateResource, e);
+      throw new IllegalStateException("Could not parse DOCX content controls", e);
+    }
 
     log.info("processed controls");
   }
 
-  public List<SdtInfo> listAllContentControls() {
-    try (InputStream in = templateResource.getInputStream()) {
-      WordprocessingMLPackage pkg = WordprocessingMLPackage.load(in);
-
-      // Collect SDTs from all relevant parts
-      List<SdtElement> allSdts = new ArrayList<>();
-      for (Part p : pkg.getParts().getParts().values()) {
-        if (p instanceof MainDocumentPart mdp) {
-          allSdts.addAll(findSdts(mdp.getContent()));
-        } else if (p instanceof ContentAccessor ca) {
-          allSdts.addAll(findSdts(ca.getContent()));
-        }
+  public List<SdtInfo> listAllContentControls(WordprocessingMLPackage pkg) {
+    // Collect SDTs from all relevant parts
+    List<SdtElement> allSdts = new ArrayList<>();
+    for (Part p : pkg.getParts().getParts().values()) {
+      if (p instanceof MainDocumentPart mdp) {
+        allSdts.addAll(findSdts(mdp.getContent()));
+      } else if (p instanceof ContentAccessor ca) {
+        allSdts.addAll(findSdts(ca.getContent()));
       }
-
-      log.debug("Found {} content controls", allSdts.size());
-
-      List<SdtInfo> out = new ArrayList<>(allSdts.size());
-      for (SdtElement sdt : allSdts) {
-        SdtPr pr = sdt.getSdtPr();
-
-        Long id    = (pr != null && pr.getId() != null) ? pr.getId().getVal().longValue() : null;
-        String alias = readAlias(pr);   // <- fixed
-        String tag   = readTag(pr);     // <- safer
-        String text  = extractPlainText(sdt);
-
-        out.add(new SdtInfo(id, alias, tag, text));
-      }
-      return out;
-
-    } catch (Exception e) {
-      log.error("Failed to read content controls from {}", templateResource, e);
-      throw new IllegalStateException("Could not parse DOCX content controls", e);
     }
+
+    log.debug("Found {} content controls", allSdts.size());
+
+    List<SdtInfo> out = new ArrayList<>(allSdts.size());
+    for (SdtElement sdt : allSdts) {
+      SdtPr pr = sdt.getSdtPr();
+
+      Long id    = (pr != null && pr.getId() != null) ? pr.getId().getVal().longValue() : null;
+      String alias = readAlias(pr);   // <- fixed
+      String tag   = readTag(pr);     // <- safer
+      String text  = extractPlainText(sdt);
+
+      out.add(new SdtInfo(id, alias, tag, text));
+    }
+    return out;
   }
 
   /* ---------- helpers ---------- */
+
+  public void updateTextForContentControl(List<SdtInfo> sdtInfoList, WordprocessingMLPackage wordPackage) throws Exception {
+    // Iterate through the list to find the target SdtInfo
+    SdtInfo targetInfo = sdtInfoList
+      .stream()
+      .filter(info -> "FBI Mission".equals(info.alias())) // Match by alias or any other criteria
+      .findFirst()
+      .orElseThrow(() -> new RuntimeException("Target content control not found"));
+
+    // Use the ID as a unique identifier to find the relevant SdtElement in the document
+    List<Object> allContents = wordPackage.getMainDocumentPart().getContent();
+    List<SdtElement> sdtElements = DocxContentControlService.findSdts(allContents); // A helper you may already have
+
+    for (SdtElement sdt : sdtElements) {
+      if (sdt.getSdtPr() != null && "FBI Mission".equals(readTag(sdt.getSdtPr()))) {
+        // Found our target element, update its text
+        List<Object> content = sdt.getSdtContent().getContent();
+        for (Object obj : content) {
+          if (obj instanceof R) { // R = Run, contains Text
+            R run = (R) obj;
+            for (Object runContent : run.getContent()) {
+              if (runContent instanceof Text) {
+                Text text = (Text) runContent;
+                text.setValue("Foo Bar");
+              }
+            }
+          }
+        }
+        break;
+      }
+    }
+
+    log.info("finished updateTextForContentControl");
+
+    // Save the package (persist the changes to the .docx file)
+//    wordPackage.save(new java.io.File("updatedOutput.docx"));
+  }
+
 
   private static List<SdtElement> findSdts(List<Object> contentTree) {
     SdtFinder finder = new SdtFinder();
