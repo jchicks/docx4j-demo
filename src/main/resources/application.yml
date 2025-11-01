@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: doc4xj-demo
+
+
+server:
+  port: 8888
+
