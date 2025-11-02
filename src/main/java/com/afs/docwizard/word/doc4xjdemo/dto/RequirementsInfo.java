@@ -3,6 +3,9 @@ package com.afs.docwizard.word.doc4xjdemo.dto;
 import lombok.Data;
 import lombok.Getter;
 
+/**
+ * Dummy model used for testing
+ */
 @Getter
 public class RequirementsInfo {
 

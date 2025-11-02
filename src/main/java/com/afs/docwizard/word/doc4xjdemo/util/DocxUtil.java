@@ -15,7 +15,9 @@ import org.docx4j.wml.SdtPr;
 import org.docx4j.wml.Text;
 
 import java.util.ArrayList;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Queue;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -77,9 +79,13 @@ public class DocxUtil {
   }
 
   public static String extractPlainText(Object node) {
-    List<Text> texts = new ArrayList<>();
-    collectTexts(node, texts);
-    return texts.stream()
+//    List<Text> texts = new ArrayList<>();
+//    collectTexts(node, texts);
+
+    List<Text> texts = collectTextsNonRecursive(node);
+
+    return texts
+      .stream()
       .map(Text::getValue)
       .collect(Collectors.joining(" "))
       .replaceAll("\\s+", " ")
@@ -99,6 +105,30 @@ public class DocxUtil {
     } else if (u instanceof JAXBElement<?> jaxb) {
       collectTexts(jaxb.getValue(), out);
     }
+  }
+
+  public static List<Text> collectTextsNonRecursive(Object root) {
+    List<Text> textList = new ArrayList<>();
+    Object node = XmlUtils.unwrap(root);
+
+    Queue<Object> queue = new LinkedList<>();
+    queue.add(node);
+
+    while(!queue.isEmpty()) {
+      var curr = XmlUtils.unwrap(queue.poll());
+
+      if (curr instanceof Text text) {
+        textList.add(text);
+      }
+      else if (curr instanceof ContentAccessor contentAccessor) {
+        queue.addAll(contentAccessor.getContent());
+      }
+      else if (curr instanceof JAXBElement<?> jaxb) {
+        queue.add(jaxb.getValue());
+      }
+    }
+
+    return textList;
   }
 
   public static String readTag(SdtPr pr) {
