@@ -3,6 +3,7 @@ package com.afs.docwizard.word.doc4xjdemo.managers;
 import com.afs.docwizard.word.doc4xjdemo.dto.RequirementsInfo;
 import com.afs.docwizard.word.doc4xjdemo.dto.SdtInfo;
 import com.afs.docwizard.word.doc4xjdemo.util.DocxUtil;
+import com.afs.docwizard.word.doc4xjdemo.util.ParagraphParser;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.Getter;
@@ -82,7 +83,12 @@ public class RequirementDocManager {
   }
 
   public void updateMission(RequirementsInfo requirementsInfo) {
-      if (controlMap.containsKey("FBI Mission")) {
+    var lines = new ParagraphParser(requirementsInfo.getMission())
+      .getParagraphs()
+      .lines()
+      .toList();
+
+    if (controlMap.containsKey("FBI Mission")) {
         Optional
           .ofNullable(controlMap.get("FBI Mission"))
           .map(SdtElement::getSdtContent)
@@ -96,21 +102,50 @@ public class RequirementDocManager {
 
             ObjectFactory factory = Context.getWmlObjectFactory();
 
-            // Add first text
-            Text firstTextNode = factory.createText();
-            firstTextNode.setValue("Updated Text");
-            runContents.add(firstTextNode);
+            for(int i=0, k=1; i < lines.size(); ++i, k++) {
+              Text textNode = factory.createText();
+              textNode.setValue(lines.get(i));
+              runContents.add(textNode);
 
-            // Add a line break
-            Br lineBreak = factory.createBr();
-            runContents.add(lineBreak);
-
-            // Add second text
-            Text secondTextNode = factory.createText();
-            secondTextNode.setValue("More Text");
-            runContents.add(secondTextNode);
+              if (k != lines.size()) {
+                runContents.add(factory.createBr());
+              }
+            }
           });
       }
+  }
+
+  public void updatePurpose(RequirementsInfo requirementsInfo) {
+    var lines = new ParagraphParser(requirementsInfo.getMission())
+      .getParagraphs()
+      .lines()
+      .toList();
+
+    if (controlMap.containsKey("Purpose")) {
+      Optional
+        .ofNullable(controlMap.get("Purpose"))
+        .map(SdtElement::getSdtContent)
+        .map(SdtContent::getContent)
+        .map(List::getFirst)
+        .map(paragraph -> ((P) paragraph).getContent())
+        .map(runContent -> ((R) runContent.getFirst()))
+        .map(R::getContent)
+        .ifPresent(runContents -> {
+          runContents.clear();
+
+          ObjectFactory factory = Context.getWmlObjectFactory();
+
+          for(int i=0, k=1; i < lines.size(); ++i, k++) {
+            Text textNode = factory.createText();
+            textNode.setValue(lines.get(i));
+            runContents.add(textNode);
+
+            if (k != lines.size()) {
+              runContents.add(factory.createBr());
+            }
+          }
+        });
+    }
   }
 
   public Resource save() throws IOException, Docx4JException {
@@ -121,6 +156,10 @@ public class RequirementDocManager {
     log.info("processed controls");
 
     return new FileSystemResource(tempFile);
+  }
+
+  private updateSimpleControl(String key, List<String> lines) {
+
   }
 
   private void initializeControls() {

@@ -30,6 +30,8 @@ public class DocxContentControlService {
 
     try {
       requirementDocManager.updateMission(info);
+      requirementDocManager.updatePurpose(info);
+
       resource = requirementDocManager.save();
     }
     finally {
