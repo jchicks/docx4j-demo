@@ -88,42 +88,41 @@ public class RequirementDocManager {
       .lines()
       .toList();
 
-    if (controlMap.containsKey("FBI Mission")) {
-        Optional
-          .ofNullable(controlMap.get("FBI Mission"))
-          .map(SdtElement::getSdtContent)
-          .map(SdtContent::getContent)
-          .map(List::getFirst)
-          .map(paragraph -> ((P) paragraph).getContent())
-          .map(runContent -> ((R) runContent.getFirst()))
-          .map(R::getContent)
-          .ifPresent(runContents -> {
-            runContents.clear();
-
-            ObjectFactory factory = Context.getWmlObjectFactory();
-
-            for(int i=0, k=1; i < lines.size(); ++i, k++) {
-              Text textNode = factory.createText();
-              textNode.setValue(lines.get(i));
-              runContents.add(textNode);
-
-              if (k != lines.size()) {
-                runContents.add(factory.createBr());
-              }
-            }
-          });
-      }
+    updateSimpleControl("FBI Mission", lines);
   }
 
   public void updatePurpose(RequirementsInfo requirementsInfo) {
-    var lines = new ParagraphParser(requirementsInfo.getMission())
+    var lines = new ParagraphParser(requirementsInfo.getPurpose())
       .getParagraphs()
       .lines()
       .toList();
 
-    if (controlMap.containsKey("Purpose")) {
+    updateSimpleControl("Purpose", lines);
+  }
+
+  public void updateHistoricalContext(RequirementsInfo requirementsInfo) {
+    var lines = new ParagraphParser(requirementsInfo.getHistoricalContext())
+      .getParagraphs()
+      .lines()
+      .toList();
+
+    updateSimpleControl("Historical Context", lines);
+  }
+
+  public Resource save() throws IOException, Docx4JException {
+    File tempFile = File.createTempFile("updated-template", ".docx");
+    tempFile.deleteOnExit(); // Schedule this file to be deleted when the JVM exits
+    wordprocessingMLPackage.save(tempFile);
+
+    log.info("processed controls");
+
+    return new FileSystemResource(tempFile);
+  }
+
+  private void updateSimpleControl(String key, List<String> lines) {
+    if (controlMap.containsKey(key)) {
       Optional
-        .ofNullable(controlMap.get("Purpose"))
+        .ofNullable(controlMap.get(key))
         .map(SdtElement::getSdtContent)
         .map(SdtContent::getContent)
         .map(List::getFirst)
@@ -146,20 +145,6 @@ public class RequirementDocManager {
           }
         });
     }
-  }
-
-  public Resource save() throws IOException, Docx4JException {
-    File tempFile = File.createTempFile("updated-template", ".docx");
-    tempFile.deleteOnExit(); // Schedule this file to be deleted when the JVM exits
-    wordprocessingMLPackage.save(tempFile);
-
-    log.info("processed controls");
-
-    return new FileSystemResource(tempFile);
-  }
-
-  private updateSimpleControl(String key, List<String> lines) {
-
   }
 
   private void initializeControls() {

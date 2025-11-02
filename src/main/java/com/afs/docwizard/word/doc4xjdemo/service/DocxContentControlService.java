@@ -21,7 +21,7 @@ public class DocxContentControlService {
   private final ObjectProvider<RequirementDocManager> requirementDocManagerProvider;
 
   public Resource retrieveTemplate() throws IOException, Docx4JException {
-    //  Demonstration.  This can be grabbed from a service
+    //  Demonstration.  This can be provided from a service
     Resource resource = null;
     RequirementsInfo info = new RequirementsInfo();
 
@@ -31,6 +31,7 @@ public class DocxContentControlService {
     try {
       requirementDocManager.updateMission(info);
       requirementDocManager.updatePurpose(info);
+      requirementDocManager.updateHistoricalContext(info);
 
       resource = requirementDocManager.save();
     }
